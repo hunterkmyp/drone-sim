@@ -52,6 +52,16 @@ button:active{background:rgba(255,255,255,.25)}
 <div id="toast"></div>
 
 <style>
+#res{max-height:94vh;overflow:auto;touch-action:pan-y}
+input[type=text]{font:inherit;font-size:16px;color:var(--txt);background:rgba(255,255,255,.1);border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0;user-select:text;-webkit-user-select:text}
+.nmrow{display:flex;gap:6px;margin-top:10px}.nmrow input{flex:1}.nmrow button{flex:0 0 auto!important}
+.netmsg{font-size:13px;margin-top:8px;opacity:.9}
+.top{margin:8px 0 0;padding:0 0 0 26px;text-align:left;font-size:13px}.top li{padding:2px 0}
+.top li span:last-child{float:right;font-variant-numeric:tabular-nums}.top li.me{color:var(--acc);font-weight:700}
+#board{position:fixed;inset:0;z-index:12;background:rgba(8,16,26,.85);display:none;align-items:center;justify-content:center;padding:10px}
+#boardBox{width:100%;max-width:440px;max-height:100%;overflow:auto;touch-action:pan-y;background:#14202e;border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+#boardBox h2{margin:0 0 8px;font-size:17px}#boardBox .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#boardBox .row button{flex:1;padding:9px 4px;white-space:nowrap}#boardBox button.on{background:var(--acc);color:#1a1200;border-color:var(--acc)}
 #hz{position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden;display:none}
 #hz i{position:absolute;left:50%;top:50%;width:56vw;height:2px;margin:-1px 0 0 -28vw;background:rgba(255,255,255,.75);box-shadow:0 0 3px #000}
 #hz b{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid rgba(255,176,32,.9);border-radius:50%}
@@ -92,7 +102,7 @@ button:active{background:rgba(255,255,255,.25)}
 #res button{flex:1;padding:11px;font-size:15px}
 #bAgain{background:var(--acc);color:#1a1200;border:0;font-weight:700}
 </style>
-<div id="res"><div id="resText"></div><div class="row"><button id="bAgain">다시</button><button id="bBack">메뉴</button></div></div>
+<div id="res"><div id="resText"></div><div id="resNet"></div><div class="row"><button id="bAgain">다시</button><button id="bBack">메뉴</button></div></div>
 
 <style>
 #ov{position:fixed;inset:0;z-index:10;background:rgba(8,16,26,.9);display:flex;align-items:center;justify-content:center;padding:10px}
@@ -125,6 +135,9 @@ details{margin-top:9px;font-size:13px}summary{padding:6px 0}
     <div class="row">
       <button data-go="tunnel" data-opt="auto">자동 전진<small id="mAuto"></small></button>
       <button data-go="tunnel" data-opt="manual">완전 수동<small id="mManual"></small></button></div></div>
+  <div class="card"><h2>순위표</h2>
+    <p>최고 기록을 갱신하면 닉네임으로 온라인 순위에 등록됩니다.</p>
+    <div class="row"><button id="bBoard">온라인 순위 보기</button></div></div>
   <details><summary>조종 방법</summary>
     <ul>
       <li>Mode 2 기준 — 왼쪽 스틱: 스로틀(위아래)·요(좌우) / 오른쪽 스틱: 피치(위아래)·롤(좌우)</li>
@@ -135,6 +148,9 @@ details{margin-top:9px;font-size:13px}summary{padding:6px 0}
       <li>터널 자동 전진: 속도는 자동, 스틱(어느 쪽이든)으로 상하좌우만 조종</li>
     </ul></details>
 </div></div>
+
+<div id="board"><div id="boardBox"><h2>순위표</h2><div class="row" id="bdTabs"></div><div id="bdList" class="netmsg"></div>
+  <div class="row"><button id="bBdClose">닫기</button></div></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -152,6 +168,7 @@ var CFG0={sens:1,expo:.65,tilt:35,rate:520,camTilt:25,sound:true};
 var SAVE={race:{},tunnel:{},done:{},cfg:{}};
 try{var sv=JSON.parse(localStorage.getItem('dsim_v2'));if(sv&&sv.race&&sv.tunnel){SAVE=sv;if(!SAVE.done)SAVE.done={};if(!SAVE.cfg)SAVE.cfg={};}}catch(e){}
 var cfg=SAVE.cfg;for(var ck in CFG0)if(typeof cfg[ck]!==typeof CFG0[ck])cfg[ck]=CFG0[ck];
+if(typeof SAVE.name!=='string')SAVE.name='';
 function saveAll(){try{localStorage.setItem('dsim_v2',JSON.stringify(SAVE));}catch(e){}}
 var ghosts={};
 function loadGhost(c){if(ghosts[c])return ghosts[c];try{var g=JSON.parse(localStorage.getItem('dsim_ghost_'+c));if(g&&g.length)ghosts[c]=g;}catch(e){}return ghosts[c]||null;}
@@ -342,6 +359,7 @@ function thrStick(){return S.rc===2?stL:stR;}
 
 var keys={},kbUsed=false,kbThr=-1,gpUsed=false;
 window.addEventListener('keydown',function(e){
+  if(e.target&&e.target.tagName==='INPUT')return;
   var k=e.key.toLowerCase();keys[k]=true;
   if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].indexOf(k)>=0){kbUsed=true;e.preventDefault();}
   if(S.phase!=='play')return;
@@ -425,7 +443,18 @@ function restart(){
   S.phase='count';S.count=3;
 }
 function showMenu(){S.phase='menu';show('res',false);refreshMenu();$('ov').style.display='flex';}
-function showResult(html){S.phase='result';$('resText').innerHTML=html;$('res').style.display='block';$('toast').style.display='none';toastT=0;}
+function showResult(html,mode,score,nb){S.phase='result';$('resText').innerHTML=html;$('res').style.display='block';$('toast').style.display='none';toastT=0;
+  var net=$('resNet');net.innerHTML='';if(!mode)return;
+  var top=document.createElement('div');top.className='netmsg';
+  function load(){renderTop(top,mode,5);}
+  function send(){top.textContent='기록 등록 중…';fbSubmit(mode,score).then(load,function(){top.textContent='기록 등록 실패 (인터넷 연결 또는 실행 위치 확인)';});}
+  if(nb&&!SAVE.name){
+    var row=document.createElement('div');row.className='nmrow';
+    row.innerHTML='<input type="text" maxlength="12" placeholder="닉네임 (12자 이내)"><button>순위 등록</button>';
+    net.appendChild(row);net.appendChild(top);load();
+    row.lastChild.onclick=function(){var v=row.firstChild.value.trim().slice(0,12);if(!v)return;SAVE.name=v;saveAll();net.removeChild(row);send();};
+  }else{net.appendChild(top);if(nb)send();else load();}
+}
 
 $('bMenu').onclick=showMenu;$('bBack').onclick=showMenu;$('bAgain').onclick=restart;
 $('bTask').onclick=function(){L.i=(L.i+1)%LESSONS.length;restart();toast(LESSONS[L.i].name,1.2);};
@@ -436,13 +465,59 @@ $('bReset').onclick=restart;
 Array.prototype.forEach.call(document.querySelectorAll('[data-go]'),function(b){
   b.onclick=function(){startGame(b.getAttribute('data-go'),b.getAttribute('data-opt'));};});
 
+/* ---------- 온라인 순위(Firestore) ---------- */
+var FB={key:'AIzaSyBh_0rH2wX-cMjG0InSgW3NTGx5LCeh6_I',proj:'drone-sim-a0fd9'};
+var FBD='projects/'+FB.proj+'/databases/(default)/documents';
+function fbPost(path,body){
+  return fetch('https://firestore.googleapis.com/v1/'+FBD+path+'?key='+FB.key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j;});});
+}
+function fbSubmit(mode,score){
+  var id='',ch='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  for(var i=0;i<20;i++)id+=ch.charAt(Math.floor(Math.random()*ch.length));
+  return fbPost(':commit',{writes:[{update:{name:FBD+'/scores/'+id,fields:{name:{stringValue:SAVE.name},mode:{stringValue:mode},score:{doubleValue:Math.round(score*100)/100}}},
+    updateTransforms:[{fieldPath:'at',setToServerValue:'REQUEST_TIME'}],currentDocument:{exists:false}}]});
+}
+function fbTop(mode){
+  var asc=mode.indexOf('race')===0;
+  function q(ord){var sq={from:[{collectionId:'scores'}],where:{fieldFilter:{field:{fieldPath:'mode'},op:'EQUAL',value:{stringValue:mode}}},limit:ord?100:500};
+    if(ord)sq.orderBy=[{field:{fieldPath:'score'},direction:asc?'ASCENDING':'DESCENDING'}];return {structuredQuery:sq};}
+  return fbPost(':runQuery',q(true)).catch(function(){return fbPost(':runQuery',q(false));}).then(function(rows){
+    var list=[],seen={};
+    rows.forEach(function(r){if(!r.document)return;var f=r.document.fields||{};if(!f.name||!f.score)return;
+      var v=parseFloat(f.score.doubleValue!==undefined?f.score.doubleValue:f.score.integerValue);if(isFinite(v))list.push({name:String(f.name.stringValue),score:v});});
+    list.sort(function(a,b){return asc?a.score-b.score:b.score-a.score;});
+    return list.filter(function(e){if(seen[e.name])return false;seen[e.name]=1;return true;});
+  });
+}
+function esc(t){return t.replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';';});}
+function renderTop(el,mode,n){
+  el.textContent='순위 불러오는 중…';
+  fbTop(mode).then(function(list){
+    if(!list.length){el.textContent='등록된 기록이 아직 없습니다';return;}
+    var h='<ol class="top">';list.slice(0,n).forEach(function(e){
+      h+='<li'+(e.name===SAVE.name?' class="me"':'')+'><span>'+esc(e.name)+'</span><span>'+(mode.indexOf('race')===0?fmt(e.score):Math.round(e.score)+' m')+'</span></li>';});
+    el.innerHTML=h+'</ol>';
+  },function(){el.textContent='순위표를 불러오지 못했습니다 (인터넷 연결 또는 실행 위치 확인)';});
+}
+var BD=[['race_easy','쉬움'],['race_normal','보통'],['race_hard','어려움'],['tunnel_auto','터널 자동'],['tunnel_manual','터널 수동']];
+function openBoard(mode){
+  var h='';BD.forEach(function(b){h+='<button data-m="'+b[0]+'"'+(b[0]===mode?' class="on"':'')+'>'+b[1]+'</button>';});
+  $('bdTabs').innerHTML=h;
+  Array.prototype.forEach.call($('bdTabs').children,function(b){b.onclick=function(){openBoard(b.getAttribute('data-m'));};});
+  $('board').style.display='flex';renderTop($('bdList'),mode,20);
+}
+$('bBoard').onclick=function(){openBoard('race_easy');};
+$('bBdClose').onclick=function(){show('board',false);};
+
 /* ---------- 설정 ---------- */
 var SPEC=[['sens','스틱 감도',.5,1.5,.05],['expo','익스포(중앙 둔감)',0,.9,.05],['tilt','최대 기울기 °',15,55,1],
   ['rate','수동 회전속도 °/s',200,900,20],['camTilt','1인칭 카메라 각도 °',0,45,1]];
 function buildSettings(){
   var h='';SPEC.forEach(function(sp){h+='<div class="srow"><span>'+sp[1]+'</span><input type="range" data-k="'+sp[0]+'" min="'+sp[2]+'" max="'+sp[3]+'" step="'+sp[4]+'" value="'+cfg[sp[0]]+'"><span id="sv_'+sp[0]+'">'+cfg[sp[0]]+'</span></div>';});
-  $('setRows').innerHTML=h;$('bSnd').textContent='소리: '+(cfg.sound?'켬':'끔');
-  Array.prototype.forEach.call($('setRows').querySelectorAll('input'),function(el){
+  h+='<div class="srow"><span>닉네임(순위표)</span><input type="text" id="nmIn" maxlength="12"></div>';
+  $('setRows').innerHTML=h;$('nmIn').value=SAVE.name;$('nmIn').onchange=function(){SAVE.name=this.value.trim().slice(0,12);saveAll();};$('bSnd').textContent='소리: '+(cfg.sound?'켬':'끔');
+  Array.prototype.forEach.call($('setRows').querySelectorAll('input[type=range]'),function(el){
     el.oninput=function(){var k=el.getAttribute('data-k');cfg[k]=parseFloat(el.value);$('sv_'+k).textContent=el.value;};
     el.onchange=saveAll;});
 }
@@ -500,7 +575,7 @@ function afterCrash(){
 function tunnelOver(){
   var key=T.auto?'auto':'manual',d=T.dist,nb=!SAVE.tunnel[key]||d>SAVE.tunnel[key];
   if(nb){SAVE.tunnel[key]=d;saveAll();}
-  noise();showResult('충돌!<br><b>'+Math.round(d)+' m</b><br>'+(nb?'최고 기록 갱신':'최고 '+Math.round(SAVE.tunnel[key])+' m'));
+  noise();showResult('충돌!<br><b>'+Math.round(d)+' m</b><br>'+(nb?'최고 기록 갱신':'최고 '+Math.round(SAVE.tunnel[key])+' m'),'tunnel_'+key,d,nb);
 }
 
 function stepAuto(dt){
@@ -627,7 +702,7 @@ function raceFinish(){
   var c=R.course,nb=!SAVE.race[c]||R.t<SAVE.race[c],h='완주 · '+COURSES[c].name+'<br><b>'+fmt(R.t)+'</b>';
   for(var i=0;i<R.laps.length;i++)h+='<br>랩 '+(i+1)+' · '+fmt(R.laps[i]);
   if(nb){SAVE.race[c]=R.t;saveAll();saveGhost(c,R.rec);h+='<br>최고 기록 갱신';}else h+='<br>최고 '+fmt(SAVE.race[c]);
-  showResult(h);
+  showResult(h,'race_'+c,R.t,nb);
 }
 function target(){
   if(S.game==='race')return R.gates[R.idx%R.gates.length].pos;
