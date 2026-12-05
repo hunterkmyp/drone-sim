@@ -1,0 +1,2 @@
+{"name":"FPV 드론 비행 연습","short_name":"드론 연습","start_url":"./","scope":"./","display":"fullscreen","orientation":"landscape","background_color":"#14202e","theme_color":"#14202e","lang":"ko",
+ "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
