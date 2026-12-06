@@ -47,7 +47,7 @@ button:active{background:rgba(255,255,255,.25)}
   <button id="bReset">리셋</button>
   <button id="bSet">설정</button>
 </div>
-<div id="hud">고도 <span id="hAlt">0.0</span> m<br>속도 <span id="hSpd">0.0</span> m/s<br>스로틀 <span id="hThr">0</span>%</div>
+<div id="hud">고도 <span id="hAlt">0.0</span> m<br>속도 <span id="hSpd">0.0</span> m/s<br>스로틀 <span id="hThr">0</span>%<br><span id="hDr"></span></div>
 <div id="status"></div>
 <div id="arrow"><svg viewBox="0 0 24 24"><path d="M12 2 L19 20 L12 15 L5 20 Z" fill="#ffb020"/></svg></div>
 <div id="toast"></div>
@@ -123,6 +123,8 @@ details{margin-top:9px;font-size:13px}summary{padding:6px 0}
 .grid button{padding:10px 8px;font-size:13px;text-align:left;background:rgba(255,255,255,.1)}
 .grid button.ok{border-color:var(--ok)}.grid button.ok::after{content:" ✓";color:var(--ok)}
 button:disabled{opacity:.35}
+.grid button.on{background:var(--acc);color:#1a1200;border-color:var(--acc)}
+#dDesc{min-height:2.6em}
 </style>
 <div id="ov"><div id="ovBox">
   <h1>FPV 드론 비행 연습</h1>
@@ -130,6 +132,9 @@ button:disabled{opacity:.35}
   <div class="card"><h2>조작 연습</h2>
     <p>처음이라면 여기부터. 화면 안내를 따라 이륙·이동·회전·착륙을 한 동작씩 익힙니다.</p>
     <div class="row"><button id="bTut">안내 따라 하기</button></div></div>
+  <div class="card"><h2>기체 선택</h2>
+    <p id="dDesc"></p>
+    <div class="grid" id="gd"></div></div>
   <div class="card"><details id="dg1"><summary id="sg1"></summary><div class="grid" id="g1"></div></details></div>
   <div class="card"><details id="dg2"><summary id="sg2"></summary><div class="grid" id="g2"></div></details></div>
   <div class="card"><details id="dg3"><summary id="sg3"></summary><div class="grid" id="g3"></div></details></div>
@@ -185,6 +190,7 @@ try{var sv=JSON.parse(localStorage.getItem('dsim_v2'));if(sv&&sv.race&&sv.tunnel
 var cfg=SAVE.cfg;for(var ck in CFG0)if(typeof cfg[ck]!==typeof CFG0[ck])cfg[ck]=CFG0[ck];
 if(typeof SAVE.name!=='string')SAVE.name='';
 if(typeof SAVE.stage!=='number')SAVE.stage=0;
+if(typeof SAVE.drone!=='number')SAVE.drone=4;
 function saveAll(){try{localStorage.setItem('dsim_v2',JSON.stringify(SAVE));}catch(e){}}
 var ghosts={};
 function loadGhost(c){if(ghosts[c])return ghosts[c];try{var g=JSON.parse(localStorage.getItem('dsim_ghost_'+c));if(g&&g.length)ghosts[c]=g;}catch(e){}return ghosts[c]||null;}
@@ -227,21 +233,47 @@ var tunnelGroup=new THREE.Group();scene.add(tunnelGroup); // 터널
 })();
 
 /* ---------- 드론 모델 ---------- */
-var drone=new THREE.Group(),props=[];
-(function(){
-  drone.add(new THREE.Mesh(new THREE.BoxGeometry(.22,.07,.34),new THREE.MeshLambertMaterial({color:0x222a33})));
-  var nose=new THREE.Mesh(new THREE.BoxGeometry(.12,.06,.08),new THREE.MeshLambertMaterial({color:0xff4d3a}));
-  nose.position.set(0,.02,-.2);drone.add(nose);
-  var am=new THREE.MeshLambertMaterial({color:0x444c55});
-  var pm=new THREE.MeshBasicMaterial({color:0xdde6ee,transparent:true,opacity:.55,side:THREE.DoubleSide});
-  [[1,1],[1,-1],[-1,1],[-1,-1]].forEach(function(s){
-    var arm=new THREE.Mesh(new THREE.BoxGeometry(.04,.03,.36),am);
-    arm.position.set(s[0]*.13,0,s[1]*.13);arm.rotation.y=s[0]*s[1]*-45*DEG;drone.add(arm);
-    var p=new THREE.Mesh(new THREE.CircleGeometry(.13,14),pm);
-    p.rotation.x=-Math.PI/2;p.position.set(s[0]*.25,.05,s[1]*.25);drone.add(p);props.push(p);
-  });
-  scene.add(drone);
-})();
+/* 기체 10종: 특정 제품이 아니라 종류별 일반형. 수치는 게임용 근사값
+   span 표시 크기(m), tilt 기울기 배율, k 공기저항(클수록 느리고 바람에 약함), resp 자세 반응, yaw 회전(°/s),
+   climb 상승(m/s), twrA/twrR 추력비(자세/수동), rate 수동 회전 배율, rad 충돌 반경(m), pitch 모터음 높이 */
+var DRONES=[
+  {name:'교육용 코딩 드론',desc:'초소형. 느리고 가벼워 바람에 약함',tilt:.6,k:.9,resp:6,yaw:120,climb:1.5,twrA:1.8,twrR:2.2,rate:.7,rad:.12,pitch:1.9,m:{span:.36,n:4,col:0x2a7fff,guard:1}},
+  {name:'타이니 우프',desc:'실내용 초소형 FPV. 민첩하지만 최고 속도는 낮음',tilt:1,k:.8,resp:12,yaw:200,climb:2.5,twrA:2.4,twrR:3.2,rate:1.1,rad:.12,pitch:2.2,m:{span:.32,n:4,col:0xe0457a,guard:1}},
+  {name:'드론 축구볼',desc:'구형 보호망 기체. 부딪혀도 되는 구조라 덩치가 큼',tilt:.9,k:.6,resp:9,yaw:180,climb:2.5,twrA:2.4,twrR:3,rate:1,rad:.25,pitch:1.5,m:{span:.44,n:4,col:0x3ddc84,cage:1}},
+  {name:'초경량 촬영 드론',desc:'250 g 미만급 접이식. 안정적이지만 바람에 밀림',tilt:.8,k:.5,resp:7,yaw:120,climb:3,twrA:2.2,twrR:2.6,rate:.7,rad:.2,pitch:1.4,m:{span:.5,n:4,col:0xc8d0d8,gimbal:1}},
+  {name:'중형 촬영 드론',desc:'표준 접이식 촬영 기체. 균형 잡힌 기본형',tilt:1,k:.35,resp:8,yaw:150,climb:3.2,twrA:2.5,twrR:4,rate:1,rad:.28,pitch:1,m:{span:.75,n:4,col:0x222a33,gimbal:1}},
+  {name:'시네우프',desc:'프로펠러 가드형 3인치 FPV. 좁은 곳 촬영용',tilt:1.05,k:.5,resp:10,yaw:200,climb:3.5,twrA:2.6,twrR:3.5,rate:1,rad:.2,pitch:1.3,m:{span:.5,n:4,col:0xffb020,guard:1}},
+  {name:'레이싱 5인치',desc:'고속 FPV. 추력과 회전이 매우 빠르고 민감',tilt:1.5,k:.22,resp:14,yaw:260,climb:6,twrA:4,twrR:7,rate:1.3,rad:.22,pitch:1.15,m:{span:.6,n:4,col:0xff4d3a}},
+  {name:'자격 실기용 대형',desc:'교육원 실기 비행에 쓰는 대형 기체. 무겁고 반응이 느림',tilt:.6,k:.3,resp:4,yaw:70,climb:2,twrA:1.9,twrR:2.2,rate:.5,rad:.6,pitch:.6,m:{span:1.6,n:4,col:0xf2f6fa,legs:.22}},
+  {name:'농업 방제 드론',desc:'약제 탱크를 실은 6엽 대형. 가장 무겁고 둔함',tilt:.5,k:.28,resp:3.2,yaw:60,climb:1.8,twrA:1.8,twrR:2,rate:.45,rad:.8,pitch:.5,m:{span:2.2,n:6,col:0xd8dde2,legs:.22,tank:1}},
+  {name:'산업 점검 드론',desc:'시설 점검용 대형. 바람에 강하고 묵직함',tilt:.8,k:.3,resp:5,yaw:90,climb:3,twrA:2.2,twrR:2.6,rate:.6,rad:.45,pitch:.75,m:{span:1.3,n:4,col:0x39424c,legs:.2,gimbal:1}}
+];
+var D=DRONES[SAVE.drone]||DRONES[4];
+var drone=new THREE.Group(),props=[];scene.add(drone);
+var propMat=new THREE.MeshBasicMaterial({color:0xdde6ee,transparent:true,opacity:.55,side:THREE.DoubleSide});
+function buildDrone(){
+  while(drone.children.length)drone.remove(drone.children[0]);props=[];
+  var m=D.m,sp=m.span,arm=sp*.33,pr=sp*(m.n===6?.14:.18),lift=m.legs?m.legs*sp:0,g=new THREE.Group();g.position.y=lift;drone.add(g);
+  var bm=new THREE.MeshLambertMaterial({color:m.col}),am=new THREE.MeshLambertMaterial({color:0x444c55});
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(sp*.26,sp*.1,sp*.42),bm));
+  var nose=new THREE.Mesh(new THREE.BoxGeometry(sp*.14,sp*.08,sp*.1),new THREE.MeshLambertMaterial({color:0xff4d3a}));
+  nose.position.set(0,sp*.02,-sp*.24);g.add(nose);
+  for(var i=0;i<m.n;i++){
+    var a=(i+.5)/m.n*Math.PI*2,x=Math.sin(a)*arm,z=Math.cos(a)*arm;
+    var ar=new THREE.Mesh(new THREE.BoxGeometry(sp*.05,sp*.035,arm),am);ar.position.set(x/2,0,z/2);ar.rotation.y=a;g.add(ar);
+    var pp=new THREE.Mesh(new THREE.CircleGeometry(pr,14),propMat);pp.rotation.x=-Math.PI/2;pp.position.set(x,sp*.07,z);g.add(pp);props.push(pp);
+    if(m.guard){var t=new THREE.Mesh(new THREE.TorusGeometry(pr*1.06,pr*.1,6,16),bm);t.rotation.x=Math.PI/2;t.position.set(x,sp*.07,z);g.add(t);}
+  }
+  if(m.cage)g.add(new THREE.Mesh(new THREE.SphereGeometry(sp*.56,10,8),new THREE.MeshBasicMaterial({color:m.col,wireframe:true})));
+  if(m.legs)[-1,1].forEach(function(sx){
+    var lg=new THREE.Mesh(new THREE.BoxGeometry(sp*.03,lift,sp*.03),am);lg.position.set(sx*sp*.16,-lift/2,0);g.add(lg);
+    var sk=new THREE.Mesh(new THREE.BoxGeometry(sp*.03,sp*.03,sp*.42),am);sk.position.set(sx*sp*.16,-lift+sp*.015,0);g.add(sk);});
+  if(m.tank){var tk=new THREE.Mesh(new THREE.CylinderGeometry(sp*.1,sp*.1,sp*.13,12),new THREE.MeshLambertMaterial({color:0xffffff}));tk.position.y=-sp*.11;g.add(tk);
+    var bar=new THREE.Mesh(new THREE.BoxGeometry(sp*.9,sp*.02,sp*.02),am);bar.position.set(0,-sp*.13,sp*.12);g.add(bar);}
+  if(m.gimbal){var gb=new THREE.Mesh(new THREE.SphereGeometry(sp*.06,10,8),new THREE.MeshLambertMaterial({color:0x111418}));gb.position.set(0,-sp*.07,-sp*.2);g.add(gb);}
+}
+buildDrone();
+function topKmh(d){var t=G*Math.tan(Math.min(cfg.tilt*d.tilt,75)*DEG);return Math.round((-d.k+Math.sqrt(d.k*d.k+.048*t))/.024*3.6);}
 var shadow=new THREE.Mesh(new THREE.CircleGeometry(.35,16),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.35}));
 shadow.rotation.x=-Math.PI/2;scene.add(shadow);
 var ghost=new THREE.Mesh(new THREE.BoxGeometry(.5,.1,.5),new THREE.MeshBasicMaterial({color:0x40e0ff,transparent:true,opacity:.45,depthWrite:false}));
@@ -373,7 +405,7 @@ function updateTunnel(){
   for(var i=0;i<NSEG;i++)if(T.segs[i].k<k0){T.maxK++;buildSeg(T.segs[i],T.maxK);}
 }
 function tunnelHit(p){
-  var r=.28;
+  var r=D.rad;
   if(Math.abs(p.x)>TW-r||p.y<r||p.y>TH-r||p.z>15)return true;
   for(var i=0;i<NSEG;i++){var ob=T.segs[i].obs;for(var j=0;j<ob.length;j++){var o=ob[j];
     var dx=p.x-clamp(p.x,o.x0,o.x1),dy=p.y-clamp(p.y,o.y0,o.y1),dz=p.z-clamp(p.z,o.z0,o.z1);
@@ -435,7 +467,7 @@ function readInput(dt){
   }
 }
 function setThrStick(v){var s=thrStick();if(s.id===null)s.y=v;kbThr=v;}
-function hoverThr(){return S.mode==='alt'?0:(S.mode==='angle'?-0.2:-0.5);}
+function hoverThr(){return S.mode==='alt'?0:2/(S.mode==='angle'?D.twrA:D.twrR)-1;}
 
 /* ---------- UI ---------- */
 var toastT=0;
@@ -452,7 +484,11 @@ function refreshBar(){
   $('labL').textContent=a;$('labR').textContent=b;
 }
 function fmt(t){return t.toFixed(2)+'초';}
+function setDrone(i){SAVE.drone=i;saveAll();D=DRONES[i];buildDrone();refreshMenu();}
 function refreshMenu(){
+  var dh='';DRONES.forEach(function(d,i){dh+='<button data-d="'+i+'"'+(d===D?' class="on"':'')+'>'+d.name+'</button>';});
+  $('gd').innerHTML=dh;$('dDesc').textContent=D.name+' — '+D.desc+' · 최고 약 '+topKmh(D)+' km/h';$('hDr').textContent=D.name;
+  Array.prototype.forEach.call($('gd').children,function(b){b.onclick=function(){setDrone(parseInt(b.getAttribute('data-d'),10));};});
   [['g1','sg1','dg1',1,'기본 드론'],['g2','sg2','dg2',11,'FPV 레이싱'],['g3','sg3','dg3',21,'고급 정밀 비행']].forEach(function(gp){
     var h='',done=0;
     for(var n=gp[3];n<gp[3]+10;n++){var ok=n<=SAVE.stage;if(ok)done++;
@@ -616,7 +652,7 @@ function audioInit(){
 function audioTick(){
   if(!AU)return;
   var t=AU.ctx.currentTime,on=cfg.sound&&!paused&&S.phase==='play'&&S.crashed<=0&&!(S.grounded&&S.thr01<.02);
-  var f=75+S.thr01*230;
+  var f=(75+S.thr01*230)*D.pitch;
   AU.o1.frequency.setTargetAtTime(f,t,.06);AU.o2.frequency.setTargetAtTime(f*2.02,t,.06);
   AU.g.gain.setTargetAtTime(on?.025+S.thr01*.045:0,t,.08);
 }
@@ -659,34 +695,35 @@ function stepAuto(dt){
 }
 function stepPhys(dt){
   if(S.mode==='acro'){
-    var r=cfg.rate*DEG,yr=cfg.rate*.6*DEG;
+    var r=cfg.rate*D.rate*DEG,yr=r*.6;
     if(!S.grounded){eu.set(-expo(IN.pitch)*r*dt,-expo(IN.yaw)*yr*dt,-expo(IN.roll)*r*dt,'XYZ');dq.setFromEuler(eu);S.q.multiply(dq).normalize();}
     eu.setFromQuaternion(S.q,'YXZ');S.yaw=eu.y;
   }else{
-    var mt=cfg.tilt*(S.mode==='alt'?.7:1)*DEG,pc=expo(IN.pitch),rc=expo(IN.roll);
-    S.yaw-=expo(IN.yaw)*150*DEG*dt;
+    var mt=Math.min(cfg.tilt*D.tilt,75)*(S.mode==='alt'?.7:1)*DEG,pc=expo(IN.pitch),rc=expo(IN.roll);
+    S.yaw-=expo(IN.yaw)*D.yaw*DEG*dt;
     if(S.mode==='alt'&&!S.grounded){ // GPS 모드: 스틱을 놓으면 속도를 줄여 제자리에 선다
       var sy=Math.sin(S.yaw),cy=Math.cos(S.yaw),vf=-S.vel.x*sy-S.vel.z*cy,vr=S.vel.x*cy-S.vel.z*sy;
       if(Math.abs(IN.pitch)<.08)pc=clamp(-vf*.3,-1,1);
       if(Math.abs(IN.roll)<.08)rc=clamp(-vr*.3,-1,1);
     }
     eu.set(S.grounded?0:-pc*mt,S.yaw,S.grounded?0:-rc*mt,'YXZ');
-    tq.setFromEuler(eu);S.q.slerp(tq,1-Math.exp(-8*dt));
+    tq.setFromEuler(eu);S.q.slerp(tq,1-Math.exp(-D.resp*dt));
   }
   up.set(0,1,0).applyQuaternion(S.q);
   var aT;
   if(S.mode==='alt'){
-    aT=clamp((G+(IN.thr*3.2-S.vel.y)*4)/Math.max(up.y,.5),0,2.2*G);
+    var aM=Math.max(1.6,D.twrA*.9)*G;
+    aT=clamp((G+(IN.thr*D.climb-S.vel.y)*4)/Math.max(up.y,.5),0,aM);
     if(S.grounded&&IN.thr<=0.05)aT=0;
-    S.thr01=aT/(2.2*G);
-  }else{S.thr01=(IN.thr+1)/2;aT=S.thr01*(S.mode==='angle'?2.5:4)*G;}
+    S.thr01=aT/aM;
+  }else{S.thr01=(IN.thr+1)/2;aT=S.thr01*(S.mode==='angle'?D.twrA:D.twrR)*G;}
   var wm=S.game==='tunnel'?0:(ST?(ST.wind||0):(S.wind?1:0));
   if(wm){windPh+=dt;
     windV.set(2.2+1.6*Math.sin(windPh*.31)+.9*Math.sin(windPh*1.7),0,1.2*Math.sin(windPh*.23+1)+.8*Math.sin(windPh*1.3)).multiplyScalar(wm);
   }else windV.set(0,0,0);
   rel.copy(S.vel).sub(windV);
   acc.copy(up).multiplyScalar(aT);acc.y-=G;
-  acc.addScaledVector(rel,-(0.35+0.012*rel.length()));
+  acc.addScaledVector(rel,-(D.k+0.012*rel.length()));
   if(S.grounded){if(acc.y>0.2)S.grounded=false;else{S.vel.set(0,0,0);return;}}
   S.vel.addScaledVector(acc,dt);S.pos.addScaledVector(S.vel,dt);
   if(S.pos.y>1)S.airborne=true;
@@ -804,7 +841,7 @@ function raceStep(){
   var a=tmp.copy(prevPos).sub(g.pos).dot(g.n),b=tmp.copy(S.pos).sub(g.pos).dot(g.n);
   if((a<0)===(b<0))return;
   tmp.copy(prevPos).lerp(S.pos,a/(a-b));var d=tmp.distanceTo(g.pos);
-  if(R.hit){if(d>R.r-.3&&d<R.r+.5){crash('게이트 충돌!');return;}if(d>=R.r)return;}
+  if(R.hit){if(d>R.r-D.rad-.05&&d<R.r+D.rad+.2){crash('게이트 충돌!');return;}if(d>=R.r)return;}
   else if(d>=R.r)return;
   R.idx++;beep(880,.08);
   if(R.idx%n===0){
@@ -831,17 +868,17 @@ function target(){
 var look=new THREE.Vector3(),camTilt=new THREE.Quaternion(),X1=new THREE.Vector3(1,0,0);
 function render(dt){
   drone.position.copy(S.pos);drone.quaternion.copy(S.q);drone.visible=!S.fpv;
-  var sp=S.grounded?(S.thr01>.02?.35:0):.9;for(var i=0;i<4;i++)props[i].rotation.z+=sp*(i%2?1:-1);
+  var sp=S.grounded?(S.thr01>.02?.35:0):.9;for(var i=0;i<props.length;i++)props[i].rotation.z+=sp*(i%2?1:-1);
   shadow.position.set(S.pos.x,.025,S.pos.z);
-  var ss=clamp(1+S.pos.y*.08,1,3);shadow.scale.set(ss,ss,1);shadow.material.opacity=clamp(.4-S.pos.y*.012,.08,.4);
+  var ss=clamp(1+S.pos.y*.08,1,3)*D.m.span/.7;shadow.scale.set(ss,ss,1);shadow.material.opacity=clamp(.4-S.pos.y*.012,.08,.4);
   var tun=S.game==='tunnel';
   if(S.fpv){
     cam.position.copy(S.pos).addScaledVector(up.set(0,1,0).applyQuaternion(S.q),.08);
     var ct=(S.mode==='acro'&&!isAuto()?cfg.camTilt:8);camTilt.setFromAxisAngle(X1,ct*DEG);
     cam.quaternion.copy(S.q).multiply(camTilt);
   }else{
-    var fx=-Math.sin(S.yaw),fz=-Math.cos(S.yaw),back=tun?4:5;
-    tmp.set(S.pos.x-fx*back,S.pos.y+(tun?1.1:2.1),S.pos.z-fz*back);
+    var fx=-Math.sin(S.yaw),fz=-Math.cos(S.yaw),back=(tun?4:5)*clamp(D.m.span/.75,.6,1.9);
+    tmp.set(S.pos.x-fx*back,S.pos.y+(tun?1.1:2.1)*back/(tun?4:5),S.pos.z-fz*back);
     camPos.lerp(tmp,1-Math.exp(-(tun?9:5)*dt));
     if(tun){camPos.x=clamp(camPos.x,-TW+.4,TW-.4);camPos.y=clamp(camPos.y,.4,TH-.4);}else if(camPos.y<.4)camPos.y=.4;
     cam.position.copy(camPos);look.copy(S.pos);look.y+=.4;cam.up.set(0,1,0);cam.lookAt(look);
