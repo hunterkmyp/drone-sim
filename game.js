@@ -17,6 +17,7 @@ var cfg=SAVE.cfg;for(var ck in CFG0)if(typeof cfg[ck]!==typeof CFG0[ck])cfg[ck]=
 if(typeof SAVE.name!=='string')SAVE.name='';
 if(typeof SAVE.stage!=='number')SAVE.stage=0;
 if(typeof SAVE.drone!=='number')SAVE.drone=4;
+if(!SAVE.env)SAVE.env={sea:'summer',wea:'clear',at:'home'};if(!SAVE.seen)SAVE.seen={};
 function saveAll(){try{localStorage.setItem('dsim_v2',JSON.stringify(SAVE));}catch(e){}}
 var ghosts={};
 function loadGhost(c){if(ghosts[c])return ghosts[c];try{var g=JSON.parse(localStorage.getItem('dsim_ghost_'+c));if(g&&g.length)ghosts[c]=g;}catch(e){}return ghosts[c]||null;}
@@ -102,6 +103,31 @@ var STAGES=[
 ];
 STAGES.forEach(function(st,i){st.n=i+1;});
 function cur(){return ST||FREE;}
+/* ---------- 자유 비행: 계절 · 날씨 · 출발 장소 · 발견한 동물 ---------- */
+var fence=null,FL=1150,HOME=new THREE.Vector3(),SEAS=[['spring','봄'],['summer','여름'],['autumn','가을'],['winter','겨울']],WNAME={clear:'맑음',cloudy:'흐림',fog:'안개',rain:'비',storm:'천둥비',snow:'눈',blizzard:'눈보라',auto:'계속 바뀜'},
+  WSAY={clear:'날이 갰습니다',cloudy:'구름이 몰려옵니다',fog:'안개가 끼기 시작합니다',rain:'비가 내리기 시작합니다',storm:'천둥이 칩니다. 바람이 세집니다',snow:'눈이 내리기 시작합니다',blizzard:'눈보라가 칩니다. 바람이 세집니다'},
+  ATS=[['home','연습장'],['lake','호숫가'],['pavilion','산 위 정자'],['tower','감시탑'],['camp','야영장']],wNow='clear',wT=0;
+function isFree(){return S.game==='practice'&&!ST&&S.phase!=='menu';}
+function wList(sea){return sea==='winter'?['clear','cloudy','fog','snow','blizzard','auto']:['clear','cloudy','fog','rain','storm','auto'];}
+function fixEnv(){var e=SAVE.env;if(!SEAS.some(function(a){return a[0]===e.sea;}))e.sea='summer';var L=wList(e.sea);if(L.indexOf(e.wea)<0)e.wea={rain:'snow',storm:'blizzard',snow:'rain',blizzard:'storm'}[e.wea]||'clear';if(!ATS.some(function(a){return a[0]===e.at;}))e.at='home';}
+function setEnv(now){fixEnv();var e=SAVE.env;if(e.wea!=='auto')wNow=e.wea;else if(now||wList(e.sea).indexOf(wNow)<0){wNow='clear';wT=50;}GX.env(e.sea,wNow,now);WILD.env(e.sea,wNow);}
+function calmEnv(){wNow='clear';GX.env('summer','clear',true);}
+function envStep(dt){if(SAVE.env.wea!=='auto')return;wT-=dt;if(wT>0)return;wT=60+Math.random()*60;var L=wList(SAVE.env.sea).filter(function(w){return w!=='auto'&&w!==wNow;});if(Math.random()<.35&&wNow!=='clear')L=['clear'];wNow=L[Math.random()*L.length|0];GX.env(SAVE.env.sea,wNow);WILD.env(SAVE.env.sea,wNow);toast(WSAY[wNow],2.2);}
+function startSpot(){ // 고른 장소 근처에서 나무와 시설물이 없는 평평한 자리
+  var P=GX.places,a=SAVE.env.at,c=a==='lake'?[GX.riverx(P.lake[1]+P.lake[2])+9,P.lake[1]+P.lake[2]+10]:P[a],v=new THREE.Vector3(),r,k;
+  if(a==='home'||!c){HOME.set(0,.12,0);return 0;}
+  for(r=a==='camp'?0:a==='lake'?0:4.5;r<60;r+=1.5)for(k=0;k<16;k++){var q=k/16*6.283,x=c[0]+Math.sin(q)*r,z=c[1]+Math.cos(q)*r,y=GX.ground(x,z);if(y<GX.WATER+.5||Math.abs(GX.ground(x+1,z)-y)+Math.abs(GX.ground(x,z+1)-y)>.5)continue;v.set(x,y+1,z);if(GX.treeHit(v,1.6)||GX.boxHit(v,1.4))continue;v.y+=7;if(GX.treeHit(v,1))continue;HOME.set(x,y+.12,z);return Math.atan2(-(c[0]-x)||0,-(c[1]-z)||-1);}
+  HOME.set(0,.12,0);return 0;}
+/* 작은 지도 */
+var mapIm=null,mapC=null;
+function drawMap(){if(!mapC){mapC=$('map');if(!mapC)return;mapIm=new Image();mapIm.src=GX.map;}
+  var n=mapC.width,g=mapC.getContext('2d'),R=n/2,sp=640,k=n/sp,px=S.pos.x,pz=S.pos.z;if(!mapIm.complete)return;
+  g.clearRect(0,0,n,n);g.save();g.beginPath();g.arc(R,R,R-2,0,7);g.clip();g.fillStyle='#5b6f58';g.fillRect(0,0,n,n);g.translate(R,R);g.rotate(S.yaw);g.imageSmoothingEnabled=true;g.drawImage(mapIm,(-1280-px)*k,(-1280-pz)*k,2560*k,2560*k);if(SAVE.env.sea==='winter'){g.fillStyle='rgba(240,246,250,.42)';g.fillRect(-n,-n,2*n,2*n);}
+  g.strokeStyle='#ff1f14';g.lineWidth=5;g.strokeRect((-FL-px)*k,(-FL-pz)*k,2*FL*k,2*FL*k);
+  function dot(x,z,c,r){var dx=(x-px)*k,dz=(z-pz)*k,d=Math.hypot(dx,dz),m=R-9;if(d>m){dx*=m/d;dz*=m/d;}g.fillStyle=c;g.strokeStyle='#17303b';g.lineWidth=2;g.beginPath();g.arc(dx,dz,r,0,7);g.fill();g.stroke();}
+  var P=GX.places;dot(P.pavilion[0],P.pavilion[1],'#fff',5);dot(P.tower[0],P.tower[1],'#fff',5);dot(P.camp[0],P.camp[1],'#fff',5);dot(P.lake[0],P.lake[1],'#8fd3ff',5);dot(HOME.x,HOME.z,'#ff7a2e',7);g.restore();
+  g.fillStyle='#fff';g.strokeStyle='#17303b';g.lineWidth=2.5;g.beginPath();g.moveTo(R,R-13);g.lineTo(R+9,R+10);g.lineTo(R,R+5);g.lineTo(R-9,R+10);g.closePath();g.fill();g.stroke();}
+function seenHtml(){var L=WILD.list(),n=L.filter(function(a){return SAVE.seen[a[0]];}).length;return '<b>만난 동물 '+n+' / '+L.length+'</b>'+L.map(function(a){return '<span class="'+(SAVE.seen[a[0]]?'on':'')+'">'+(SAVE.seen[a[0]]?a[1]:'?')+'</span>';}).join('');}
 var L={i:0,wp:0,holdT:0,spinAcc:0,spinStage:0,lastYaw:0,t:0,done:false,landOk:0,landing:false,tacc:0,tair:false,tp:new THREE.Vector3(),padT:0};
 var mark,mark2,landPad,padFix,padMove,homePad;
 function buildMarks(){mark=GX.marker(1);mark2=GX.marker(.45);mark2.scale.setScalar(.7);landPad=new THREE.Group();world.add(landPad);
@@ -246,7 +272,7 @@ function refreshBar(){
 function fmt(t){return t.toFixed(2)+'초';}
 function setDrone(i){SAVE.drone=(i+DRONES.length)%DRONES.length;saveAll();D=DRONES[SAVE.drone];buildDrone();refreshMenu();}
 var tab='train',grp=-1,GRP=[['기본 드론',1],['FPV 레이싱',11],['고급 정밀',21]];
-function setTab(t){tab=t;all('.tabs button',function(b){var on=b.getAttribute('data-tab')===t;b.classList.toggle('on',on);b.setAttribute('aria-selected',on);});all('#panel section',function(p){p.classList.toggle('on',p.getAttribute('data-pane')===t);});}
+function setTab(t){tab=t;all('.tabs button',function(b){var on=b.getAttribute('data-tab')===t;b.classList.toggle('on',on);b.setAttribute('aria-selected',on);});all('#panel section',function(p){p.classList.toggle('on',p.getAttribute('data-pane')===t);});if(S.phase==='menu'){if(t==='free')setEnv(true);else calmEnv();}}
 function all(q,f){Array.prototype.forEach.call(document.querySelectorAll(q),f);}
 function courseSvg(id){ // 코스를 위에서 본 모양
   var P=COURSES[id].pts,x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;P.forEach(function(p){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[2]);z1=Math.max(z1,p[2]);});
@@ -268,6 +294,8 @@ function refreshMenu(){
   $('courses').innerHTML=[['easy','게이트 6개, 넓은 간격'],['normal','게이트 8개, 높낮이 변화'],['hard','게이트 10개, 테두리에 닿으면 충돌']].map(function(c){return '<button data-c="'+c[0]+'">'+courseSvg(c[0])+'<span><b>'+COURSES[c[0]].name+'</b><small>'+c[1]+'</small></span><em>'+(SAVE.race[c[0]]?'최고<br>'+fmt(SAVE.race[c[0]]):'기록 없음')+'</em></button>';}).join('');
   all('#courses button',function(b){b.onclick=function(){ST=null;startGame('race',b.getAttribute('data-c'));};});
   [['mAuto','auto'],['mManual','manual']].forEach(function(p){$(p[0]).innerHTML=SAVE.tunnel[p[1]]?'최고<br>'+Math.round(SAVE.tunnel[p[1]])+' m':'기록 없음';});
+  fixEnv();var e=SAVE.env;[['fSea',SEAS,'sea'],['fWea',wList(e.sea).map(function(w){return [w,WNAME[w]];}),'wea'],['fAt',ATS,'at']].forEach(function(q){$(q[0]).innerHTML=q[1].map(function(a){return '<button data-v="'+a[0]+'" class="'+(e[q[2]]===a[0]?'on':'')+'" aria-pressed="'+(e[q[2]]===a[0])+'">'+a[1]+'</button>';}).join('');
+    all('#'+q[0]+' button',function(b){b.onclick=function(){e[q[2]]=b.getAttribute('data-v');saveAll();refreshMenu();};});});$('fSeen').innerHTML=seenHtml();
   all('#fWind button',function(b){b.classList.toggle('on',(b.getAttribute('data-w')==='1')===S.wind);});
   setTab(tab);
 }
@@ -307,18 +335,19 @@ function startGame(game,opt){
   gateGroup.visible=(game==='race');
   if(game==='race'){if(ST)buildCourse(ST.course,ST.n+'단계 · '+ST.name);else{buildCourse({src:opt,r:COURSES[opt].r,hit:COURSES[opt].hit,laps:LAPS},COURSES[opt].name);R.course=opt;}}
   if(tun)T.auto=(opt==='auto');
+  var fr=game==='practice'&&!ST;document.body.classList.toggle('free',fr);if(fr)setEnv(true);else calmEnv();WILD.show(fr);if(fr&&!fence)fence=GX.fence(FL);if(fence)fence.show(fr);S.phase='play';
   if(game!=='practice')resetLesson();SND.init();
   show('ov',false);restart();refreshBar();if(game==='tunnel')ST=null;
 }
 function restart(){
   veil('res',false);ghost.visible=false;
-  if(S.game==='practice'){placeDrone(0,.12,0,0,true);resetLesson();S.phase='play';return;}
+  if(S.game==='practice'){if(!ST){var yw=startSpot();placeDrone(HOME.x,HOME.y,HOME.z,yw,true);}else placeDrone(0,.12,0,0,true);resetLesson();S.phase='play';return;}
   if(S.game==='race'){placeDrone(0,.12,0,0,true);R.idx=0;R.t=0;R.lapStart=0;R.laps=[];R.rec=[];R.recAcc=0;R.ghost=ST?null:loadGhost(R.course);colorGates();}
   else{resetTunnel();placeDrone(0,TH/2,0,0,false);}
   S.phase='count';S.count=3;
 }
 function showMenu(){S.phase='menu';ST=null;setPause(false);veil('res',false);GX.setTunnel(false);shadow.visible=true;ghost.visible=false;gateGroup.visible=false;$('toast').style.display='none';toastT=0;
-  placeDrone(0,.12,0,0,true);mark.visible=mark2.visible=landPad.visible=false;grp=-1;document.body.classList.add('menu');refreshMenu();show('ov',true);}
+  WILD.show(false);if(fence)fence.show(false);document.body.classList.remove('free');placeDrone(0,.12,0,0,true);mark.visible=mark2.visible=landPad.visible=false;grp=-1;document.body.classList.add('menu');refreshMenu();show('ov',true);}
 function setPause(on){paused=on;veil('pause',on);if(on){$('pzInfo').textContent=(ST&&ST.n?ST.n+'단계 · '+ST.name:ST?ST.name:S.game==='race'?'레이싱 '+R.label:S.game==='tunnel'?'터널 '+(T.auto?'자동 전진':'완전 수동'):'자유 비행')+' · '+D.name;$('bGo').focus();}last=performance.now();}
 function goFull(){var e=document.documentElement;if(!TOUCH||document.fullscreenElement||!e.requestFullscreen)return;try{e.requestFullscreen().then(function(){try{screen.orientation.lock('landscape').catch(function(){});}catch(_){}} ,function(){});}catch(_){}}
 /* 가로 모드 = 전체화면. 브라우저는 손가락 터치 없이는 전체화면을 허용하지 않아서, 가로이면서 전체화면이 아니면 덮개를 띄워 한 번 누르게 한다 */
@@ -450,9 +479,9 @@ function beep(f,d){SND.beep(f,d);}
 function noise(){SND.crash();}
 var sndS={};
 function audioTick(dt){
-  var p=S.phase==='menu'?cam.position:S.pos,x0=GX.riverx(p.z),dx=x0-p.x,h=Math.max(0,p.y),rgt=Math.cos(S.yaw);
+  var p=S.phase==='menu'?cam.position:S.pos,x0=GX.riverx(p.z),dx=x0-p.x,h=Math.max(0,p.y-(isFree()?Math.max(GX.ground(p.x,p.z),GX.WATER):0)),rgt=Math.cos(S.yaw);
   sndS.fly=S.phase==='play'&&S.crashed<=0&&!(S.grounded&&S.thr01<.02);sndS.paused=paused;sndS.tunnel=S.game==='tunnel'&&S.phase!=='menu';sndS.thr=S.thr01;sndS.pitch=D.pitch;sndS.speed=S.vel.length();sndS.alt=h;
-  sndS.wind=windV.length();sndS.streamD=Math.hypot(Math.max(0,Math.abs(dx)-5),h);sndS.streamPan=clamp((dx>0?1:-1)*rgt,-1,1);sndS.tree=GX.canopy(p);SND.tick(dt,sndS);
+  sndS.wind=windV.length();sndS.streamD=Math.hypot(GX.waterDist(p.x,p.z),h);var ev=GX.envNow();sndS.rain=ev.rain;sndS.snow=ev.snow;sndS.quiet=SAVE.env.sea==='winter'&&isFree()?.35:1;sndS.streamPan=clamp((dx>0?1:-1)*rgt,-1,1);sndS.tree=GX.canopy(p);SND.tick(dt,sndS);
 }
 
 /* ---------- 물리 ---------- */
@@ -506,7 +535,7 @@ function stepPhys(dt){
     if(S.grounded&&IN.thr<=0.05)aT=0;
     S.thr01=aT/aM;
   }else{S.thr01=(IN.thr+1)/2;aT=S.thr01*(S.mode==='angle'?D.twrA:D.twrR)*G;}
-  var wm=S.game==='tunnel'?0:(ST?(ST.wind||0):(S.wind?1:0));
+  var wm=S.game==='tunnel'?0:(ST?(ST.wind||0):Math.max(S.wind?1:0,GX.envWind()));
   if(wm){windPh+=dt;
     windV.set(2.2+1.6*Math.sin(windPh*.31)+.9*Math.sin(windPh*1.7),0,1.2*Math.sin(windPh*.23+1)+.8*Math.sin(windPh*1.3)).multiplyScalar(wm);
   }else windV.set(0,0,0);
@@ -531,6 +560,9 @@ function stepPhys(dt){
       if(S.airborne){S.airborne=false;onLanded();}
     }
   }
+  if(!ST&&S.game==='practice'){ // 자유 비행: 구역 끝에서는 추락하지 않고 멈춘다(지오펜스)
+    var e=0;['x','z'].forEach(function(a){if(Math.abs(S.pos[a])>FL){S.pos[a]=clamp(S.pos[a],-FL,FL);S.vel[a]*=.2;e=1;}});if(S.pos.y>520){S.pos.y=520;if(S.vel.y>0)S.vel.y=0;e=2;}
+    if(e&&toastT<=0)toast(e===2?'더 높이 올라갈 수 없습니다':'비행 구역 끝입니다. 방향을 돌리세요',1.4);return;}
   if(Math.abs(S.pos.x)>230||Math.abs(S.pos.z)>230||S.pos.y>150)crash('비행 구역 이탈');
 }
 function step(dt){
@@ -655,7 +687,7 @@ function raceFinish(){
 }
 function target(){
   if(S.game==='race')return R.gates[R.idx%R.gates.length].pos;
-  if(S.game==='practice'){var les=cur();if(les.land||L.landing)return landPad.position;if(les.wps&&!L.done)return mark.position;}
+  if(S.game==='practice'){var les=cur();if(les.land||L.landing)return landPad.position;if(les.wps&&!L.done)return mark.position;if(les===FREE&&Math.hypot(S.pos.x-HOME.x,S.pos.z-HOME.z)>45)return HOME;}
   return null;
 }
 
@@ -692,6 +724,7 @@ function render(dt,rdt){
       ghost.position.set(lerp(gg[o],gg[o+4],f),lerp(gg[o+1],gg[o+5],f),lerp(gg[o+2],gg[o+6],f));ghost.rotation.y=gg[o+3];
     }else ghost.visible=false;
   }
+  if(isFree()){envStep(dt);WILD.update(dt,S.pos,cam);if(fence)fence.update(S.pos,performance.now());}
   GX.render(rdt,menu?look:S.pos,windV);
   audioTick(rdt);
   if(menu)return;
@@ -704,18 +737,18 @@ function render(dt,rdt){
   if(tg&&S.phase!=='result'){ar.style.display='flex';
     var dx=tg.x-S.pos.x,dz=tg.z-S.pos.z;
     var lf=dx*(-Math.sin(S.yaw))+dz*(-Math.cos(S.yaw)),lx=dx*Math.cos(S.yaw)+dz*(-Math.sin(S.yaw));
-    ar.firstChild.style.transform='rotate('+Math.atan2(lx,lf)+'rad)';setT('arD',Math.round(Math.hypot(dx,tg.y-S.pos.y,dz))+' m');
+    ar.firstChild.style.transform='rotate('+Math.atan2(lx,lf)+'rad)';setT('arD',(tg===HOME?'출발점 ':'')+Math.round(Math.hypot(dx,tg.y-S.pos.y,dz))+' m');
   }else ar.style.display='none';
   if(toastT>0){toastT-=rdt;if(toastT<=0)$('toast').style.display='none';}
   hudT-=rdt;if(hudT>0)return;hudT=.066;
-  setT('hAlt',Math.max(0,S.pos.y-(tun?0:.12)).toFixed(1));setT('hSpd',String(Math.round(S.vel.length()*3.6)));setT('hThr',String(Math.round(S.thr01*100)));$('hThrB').style.width=Math.round(S.thr01*100)+'%';
+  var fr=isFree();setT('hAlt',Math.max(0,S.pos.y-(tun?0:.12)-(fr?Math.max(gh,GX.WATER):0)).toFixed(1));setT('hAltL',fr?'땅에서 m':'고도 m');if(fr)drawMap();setT('hSpd',String(Math.round(S.vel.length()*3.6)));setT('hThr',String(Math.round(S.thr01*100)));$('hThrB').style.width=Math.round(S.thr01*100)+'%';
   if(kbUsed)KB.forEach(function(k){k[0].classList.toggle('on',!!keys[k[1]]);});
   var st='';
   if(S.game==='race'){var n=R.gates.length;
     st='<span class="h">'+R.t.toFixed(1)+'초'+(ST&&ST.limit?' <b>/ '+ST.limit+'초</b>':'')+'</span>'+R.label+(R.nlaps>1?' · '+Math.min(Math.floor(R.idx/n)+1,R.nlaps)+' / '+R.nlaps+'바퀴':'')+' · 게이트 <b>'+(R.idx%n+1)+' / '+n+'</b>'+(!ST&&SAVE.race[R.course]?' · 최고 '+fmt(SAVE.race[R.course]):'');}
   else if(tun){var key=T.auto?'auto':'manual';
     st='<span class="h">'+Math.round(T.dist)+' m</span>'+(T.auto?'자동 전진':'완전 수동')+(SAVE.tunnel[key]?' · 최고 '+Math.round(SAVE.tunnel[key])+' m':'');}
-  else{var les=cur();st='<span class="h">'+(les.n?les.n+'단계 ':'')+les.name+'</span>'+lessonStatus(les);}
+  else{var les=cur();st='<span class="h">'+(les.n?les.n+'단계 ':'')+les.name+'</span>'+lessonStatus(les);if(les===FREE&&FL-Math.max(Math.abs(S.pos.x),Math.abs(S.pos.z))<60)st+='<b style="color:#ff5a4d">비행 제한 구역 경계</b><br>';if(les===FREE)st+=SEAS.filter(function(a){return a[0]===SAVE.env.sea;})[0][1]+' · '+WNAME[wNow]+(windV.lengthSq()>0?' · ':'');}
   if(!tun&&windV.lengthSq()>0)st+=(les===FREE?'':'<br>')+'바람 '+windV.length().toFixed(1)+' m/s';
   if(st!==lastSt){lastSt=st;$('status').innerHTML=st;}
 }
@@ -744,16 +777,17 @@ function loop(now){
 /* ---------- 불러오기와 시작 ---------- */
 var KB=[];[['zL',['w','s','a','d']],['zR',['arrowup','arrowdown','arrowleft','arrowright']]].forEach(function(z){['u','d','l','r'].forEach(function(c,i){KB.push([$(z[0]).querySelector('kbd.'+c),z[1][i]]);});});
 if(!TOUCH)document.body.classList.add('kb');
-var VER='?v=20261223c';
+var VER='?v=20261223e';
 function script(u){u+=VER;return new Promise(function(ok,no){var e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=function(){no(new Error(u));};document.body.appendChild(e);});}
 function prog(p,t){$('ldB').style.width=p+'%';if(t)$('ldT').textContent=t;}
 var fontOk=document.fonts&&document.fonts.load?document.fonts.load('800 20px DS').catch(function(){}):Promise.resolve();
-script('assets/pack-world.js').then(function(){prog(35);return script('assets/pack-sky.js');}).then(function(){prog(48,'나무를 심는 중');return script('assets/pack-trees.js');}).then(function(){prog(80,'기체를 꺼내는 중');return fontOk;}).then(function(){return GX.build();}).then(function(){
+script('assets/pack-world.js').then(function(){prog(35);return script('assets/pack-sky.js');}).then(function(){prog(48,'나무를 심는 중');return script('assets/pack-trees.js');}).then(function(){prog(68,'산과 호수를 만드는 중');return script('assets/pack-wide.js');}).then(function(){prog(84,'기체를 꺼내는 중');return fontOk;}).then(function(){return GX.build();}).then(function(){
+  WILD.init(GX,GX.wildBuf);WILD.seen=function(k,ko){if(SAVE.seen[k])return;SAVE.seen[k]=1;saveAll();if(toastT<=0||true)toast('처음 만난 동물: '+ko,2);beep(1040,.08);};GX.onBolt=function(far){setTimeout(function(){if(isFree()&&!paused)SND.thunder(far);},300+far*3200);};
   prog(96);buildDrone();buildMarks();applyCfg();resize();placeDrone(0,.12,0,0,true);resetLesson();refreshBar();showMenu();prog(100);
   requestAnimationFrame(function(t){last=t;loop(t);$('load').classList.add('off');window.DS_READY=true;});
   script('assets/pack-sound.js').then(function(){SND.take(window.PKS);}).catch(function(){});
 }).catch(function(e){$('ldT').textContent='불러오지 못한 파일이 있습니다. 새로고침해 주세요. ('+e.message+')';if(window.console)console.error(e);});
-if(TEST)window.DS={S:S,L:L,R:R,T:T,IN:IN,D:function(){return D;},STAGES:STAGES,startStage:startStage,startGame:startGame,step:step,render:render,setDrone:setDrone,SAVE:SAVE,cfg:cfg,applyCfg:applyCfg,showMenu:showMenu,placeDrone:placeDrone,target:target,keys:keys,setPause:setPause,readInput:readInput,refreshMenu:refreshMenu,camPos:camPos,stop:function(){loop=function(){};},setST:function(v){ST=v;},setStick:function(a,b,c,d){stL.x=a;stL.y=b;stR.x=c;stR.y=d;}};
+if(TEST)window.DS={S:S,L:L,R:R,T:T,IN:IN,D:function(){return D;},STAGES:STAGES,startStage:startStage,startGame:startGame,step:step,render:render,setDrone:setDrone,SAVE:SAVE,cfg:cfg,applyCfg:applyCfg,showMenu:showMenu,placeDrone:placeDrone,target:target,keys:keys,setPause:setPause,readInput:readInput,refreshMenu:refreshMenu,camPos:camPos,HOME:HOME,setEnv:setEnv,ph:function(p){S.phase=p;},stop:function(){loop=function(){};},setST:function(v){ST=v;},setStick:function(a,b,c,d){stL.x=a;stL.y=b;stR.x=c;stR.y=d;}};
 /* ---------- 오프라인(PWA) ---------- */
 var instEv=null;
 window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();instEv=e;if($('bInst'))$('bInst').disabled=false;});

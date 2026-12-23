@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <meta name="theme-color" content="#17303b">
-<link rel="stylesheet" href="style.css?v=20261223c">
+<link rel="stylesheet" href="style.css?v=20261223e">
 </head>
 <body class="menu">
 <canvas id="cv" aria-label="비행 화면"></canvas>
@@ -19,6 +19,7 @@
 <div id="fly">
   <div id="barL"><button id="bMenu" class="ic" aria-label="일시정지"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14"/></svg></button></div>
   <div id="status"></div>
+  <canvas id="map" width="220" height="220" aria-label="작은 지도"></canvas>
   <div id="barR">
     <button id="bCam"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg><span></span></button>
     <button id="bMode"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg><span></span></button>
@@ -26,7 +27,7 @@
     <button id="bReset"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.2M4 3v5h5"/></svg><span>다시</span></button>
   </div>
   <div id="arrow"><svg viewBox="0 0 24 24"><path d="M12 2 L19 20 L12 15 L5 20 Z"/></svg><span id="arD"></span></div>
-  <div id="hud"><div><b id="hAlt">0.0</b><span>고도 m</span></div><div><b id="hSpd">0</b><span>속도 km/h</span></div><div class="thr"><i><em id="hThrB"></em></i><span>스로틀 <span id="hThr">0</span>%</span></div></div>
+  <div id="hud"><div><b id="hAlt">0.0</b><span id="hAltL">고도 m</span></div><div><b id="hSpd">0</b><span>속도 km/h</span></div><div class="thr"><i><em id="hThrB"></em></i><span>스로틀 <span id="hThr">0</span>%</span></div></div>
   <div class="zone" id="zL"><div class="base"><div class="knob"></div><kbd class="u">W</kbd><kbd class="d">S</kbd><kbd class="l">A</kbd><kbd class="r">D</kbd></div><div class="lab" id="labL"></div></div>
   <div class="zone" id="zR"><div class="base"><div class="knob"></div><kbd class="u">↑</kbd><kbd class="d">↓</kbd><kbd class="l">←</kbd><kbd class="r">→</kbd></div><div class="lab" id="labR"></div></div>
 </div>
@@ -48,9 +49,13 @@
     <section data-pane="tunnel"><p>끝없는 터널에서 장애물을 피합니다. 갈수록 빨라지고 틈이 좁아집니다.</p><div class="list">
       <button data-go="tunnel" data-opt="auto"><span><b>자동 전진</b><small>앞으로는 저절로 갑니다. 상하좌우만 조종</small></span><em id="mAuto"></em></button>
       <button data-go="tunnel" data-opt="manual"><span><b>완전 수동</b><small>속도까지 모두 직접 조종</small></span><em id="mManual"></em></button></div></section>
-    <section data-pane="free"><p>연습장과 개울, 숲을 제한 없이 날아다닙니다.</p>
-      <div class="seg two" id="fWind"><button data-w="0">바람 없음</button><button data-w="1">바람 있음</button></div>
-      <button data-go="practice" class="go">자유 비행 시작</button></section>
+    <section data-pane="free"><p>한 변 2.3 km의 산과 숲, 개울, 호수를 마음껏 날아다닙니다.</p>
+      <button data-go="practice" class="go">자유 비행 시작</button>
+      <h3>계절</h3><div class="seg" id="fSea"></div>
+      <h3>날씨</h3><div class="seg wrap" id="fWea"></div>
+      <h3>출발 장소</h3><div class="seg wrap" id="fAt"></div>
+      <h3>바람 <small>천둥비와 눈보라에는 늘 강한 바람이 붑니다</small></h3><div class="seg two" id="fWind"><button data-w="0">바람 없음</button><button data-w="1">바람 있음</button></div>
+      <div id="fSeen"></div></section>
   </main>
   <aside id="hang">
     <div class="pick"><button id="dPrev" aria-label="이전 기체"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button><div><strong id="dName"></strong><span id="dNum"></span></div><button id="dNextB" aria-label="다음 기체"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></svg></button></div>
@@ -77,10 +82,11 @@
 <div id="load"><div><h1>드론 비행 연습장</h1><i><em id="ldB"></em></i><p id="ldT">연습장을 준비하는 중</p></div></div>
 
 <div id="fsgate"><b>화면을 눌러 주세요</b><span>전체화면으로 시작합니다</span></div>
-<script src="three.min.js?v=20261223c"></script>
-<script src="GLTFLoader.js?v=20261223c"></script>
-<script src="gfx.js?v=20261223c"></script>
-<script src="sound.js?v=20261223c"></script>
-<script src="game.js?v=20261223c"></script>
+<script src="three.min.js?v=20261223e"></script>
+<script src="GLTFLoader.js?v=20261223e"></script>
+<script src="gfx.js?v=20261223e"></script>
+<script src="sound.js?v=20261223e"></script>
+<script src="wild.js?v=20261223e"></script>
+<script src="game.js?v=20261223e"></script>
 </body>
 </html>

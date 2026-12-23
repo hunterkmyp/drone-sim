@@ -1,5 +1,5 @@
-﻿# 메인컴 블렌더(Cycles)로 굽는 그림들. 실행: blender -b -P render_pc.py -- <작업> [시험]
-# 작업: sky(구름 하늘) · trees(나무 16방향) · grass(풀밭 무늬·풀포기) · light(지형 그림자·빛)
+# 메인컴 블렌더(Cycles)로 굽는 그림들. 실행: blender -b -P render_pc.py -- <작업> [시험]
+# 작업: lightwide(넓은 구역 빛) · bare(겨울 잎나무) · sky(구름 하늘) · trees(나무 16방향) · grass(풀밭 무늬·풀포기) · light(지형 그림자·빛)
 import bpy,sys,os,json,math,numpy as np
 from mathutils import Vector,Matrix
 A=sys.argv[sys.argv.index('--')+1:];JOB=A[0];TEST='시험' in A or 'test' in A
@@ -112,10 +112,17 @@ if JOB=='sky':
     except Exception:ca.cycles.panorama_type='EQUIRECTANGULAR'
     co=bpy.data.objects.new('c',ca);bpy.context.collection.objects.link(co);co.rotation_euler=(math.pi/2,0,0);sc.camera=co;ca.clip_end=1000
     out(sc,'sky_test.png' if TEST else 'sky.png',int(4096*S),int(2048*S),smp=48 if TEST else 160)
-if JOB=='trees':
+if JOB in('trees','bare'):
     for name,node,scale,H,WD,tint in [('fir',0,1,20,9,{'twig':(.5,1.15,1.35)}),('pine',2,1,18,9.4,{'twig':(.49,1.1,1.2)}),('leaf',0,2.5,12.2,9.4,{'leaves':(.5,1.05,1.1)})]:
+        if JOB=='bare' and name!='leaf':continue
         if len(A)>1 and A[1] in('fir','pine','leaf') and A[1]!=name:continue
         sc=reset();objs=load({'fir':'fir_tree_01','pine':'pine_tree_01','leaf':'tree_small_02'}[name],node,tint)
+        if JOB=='bare':
+            for o in objs:
+                print('재질',o.name,[m.name for m in o.data.materials])
+                if any(k in m.name for m in o.data.materials for k in('leaves','leaf','twig')):o.hide_render=True
+            name_out='bare'
+        else:name_out=name
         for o in objs:o.scale=(scale*(1.22 if name=='leaf' else 1),scale*(1.22 if name=='leaf' else 1),scale)
         if name=='leaf':
             for o in objs:o.location=(-.4,-1.0,0)
@@ -124,7 +131,7 @@ if JOB=='trees':
         for k in range(views):
             a=k/16*2*math.pi   # 0 = 게임 +z 쪽에서 봄
             d=Vector((math.sin(a),-math.cos(a),0));cam_ortho(sc,d*60+Vector((0,0,H/2-.1)),(0,0,H/2-.1),size)
-            px=512;out(sc,f'tree_{name}_{k:02d}.png',int(px*WD/size) if WD<size else px,int(px*H/size) if H<size else px,True,48)
+            px=512;out(sc,f'tree_{name_out}_{k:02d}.png',int(px*WD/size) if WD<size else px,int(px*H/size) if H<size else px,True,48)
 if JOB=='grass':
     sc=reset();rng=np.random.default_rng(5);world((.55,.68,.9),1.0);sun(2.2,20)
     src=load('grass_medium_01',0,{'grass':(.49,1.05,2.3)});s0=src[0]
@@ -152,7 +159,7 @@ if JOB=='grass':
         for q in range(16):
             o=bpy.data.objects.new('i',allm[int(rng.integers(len(allm)))]);o.location=(rng.normal(0,.13),rng.normal(0,.13),0);o.rotation_euler=(0,0,rng.uniform(0,6.28));s=rng.uniform(.75,1.25);o.scale=(s,s,s);bpy.context.collection.objects.link(o)
         cam_ortho(sc,(0,-20,.38),(0,0,.38),.8);out(sc,name+'.png',256,256,True,64)
-if JOB=='light':
+if JOB in('light','lightwide'):
     sc=reset();raw=open(os.path.join(HERE,'..','assets','height.bin'),'rb').read()
     N=129;h=np.frombuffer(raw,'<i2',N*N).reshape(N,N)*.02;M=97;f=np.frombuffer(raw,'<f4',M*M,offset=N*N*2).reshape(M,M)
     def grid(h,half,name):
@@ -162,7 +169,12 @@ if JOB=='light':
         for p in m.polygons:p.use_smooth=True
         o=bpy.data.objects.new(name,m);bpy.context.collection.objects.link(o)
         mt=bpy.data.materials.new(name);mt.use_nodes=True;b=mt.node_tree.nodes['Principled BSDF'];b.inputs['Base Color'].default_value=(.8,.8,.8,1);b.inputs['Roughness'].default_value=1;b.inputs['Specular IOR Level'].default_value=0;m.materials.append(mt);return o
-    near=grid(h,256,'near');far=grid(f-np.where(np.abs(np.linspace(-1536,1536,M))[:,None]<250,np.where(np.abs(np.linspace(-1536,1536,M))[None]<250,20,0),0),1536,'far')
+    WD=JOB=='lightwide'
+    if WD:
+        NM=321;h=np.fromfile(os.path.join(HERE,'..','assets','mid.bin'),'<i2').reshape(NM,NM)*.02;f=np.fromfile(os.path.join(HERE,'..','assets','far.bin'),'<f4').reshape(81,81).copy();f[21:60,21:60]-=25
+        near=grid(h,1280,'near');far=grid(f,2560,'far')
+    else:
+        near=grid(h,256,'near');far=grid(f-np.where(np.abs(np.linspace(-1536,1536,M))[:,None]<250,np.where(np.abs(np.linspace(-1536,1536,M))[None]<250,20,0),0),1536,'far')
     world((.50,.66,.92),.62);sun(3.3,1.2)
     # 나무 그림자용 모양(카메라에는 안 보임)
     def proxy(kind):
@@ -182,12 +194,16 @@ if JOB=='light':
         bpy.context.view_layer.objects.active=parts[0];bpy.ops.object.join();o=bpy.context.object;bpy.ops.object.transform_apply(location=True,rotation=True,scale=True);o.location=(0,0,-500);return o.data
     px=[proxy(k) for k in range(3)];T=json.load(open(os.path.join(HERE,'..','assets','trees.json')))
     def hh(x,z):
-        u=(x+256)/4;v=(z+256)/4;i=min(int(u),127);j=min(int(v),127);a=u-i;b=v-j
+        k=1280 if WD else 256;st=8 if WD else 4;m=len(h)-2;u=(x+k)/st;v=(z+k)/st;i=min(int(u),m);j=min(int(v),m);a=u-i;b=v-j
         return (h[j,i]*(1-a)+h[j,i+1]*a)*(1-b)+(h[j+1,i]*(1-a)+h[j+1,i+1]*a)*b
-    for x,z,s,k in T['near']:
+    TL=list(T['near'])
+    if WD:
+        q=np.fromfile(os.path.join(HERE,'..','assets','treesmid.bin'),'<u2').reshape(-1,3);TL+=[(a/25-1280,b/25-1280,(c>>2)/1000,c&3) for a,b,c in q.tolist()]
+    for x,z,s,k in TL:
         o=bpy.data.objects.new('t',px[k]);o.location=(x,-z,hh(x,z));o.scale=(s,s,s);o.visible_camera=False;bpy.context.collection.objects.link(o)
     sc.view_settings.exposure=-.5
+    if WD:
+        cam_ortho(sc,(0,0,1200),(0,0,0),2560);out(sc,'lightmid.png',2048,2048,smp=192);sc.camera.data.ortho_scale=5120;out(sc,'lightfar.png',1024,1024,smp=128);print('DONE');sys.exit()
     cam_ortho(sc,(0,0,900),(0,0,0),512);out(sc,'light.png',2048,2048,smp=32 if TEST else 192)
     near.location.z=-100;sc.camera.data.ortho_scale=3072;out(sc,'lightfar.png',1024,1024,smp=128)
 print('DONE',JOB)
-

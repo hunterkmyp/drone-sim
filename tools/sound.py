@@ -39,3 +39,7 @@ bird('bird/01 Single Bird Chirp.mp3','b0.mp3',0,.33);bird('bird/03 Single Bird C
 bird('bird/02 Bird Chirp.mp3','b2.mp3',1.55,3.35,2000);bird('bird/04 Bird chirping.mp3','b3.mp3',.55,2.85,2000);bird('bird/05 Happy Bird Chirp.mp3','b4.mp3',0,1.7,1800);bird('bird/05 Happy Bird Chirp.mp3','b5.mp3',1.8,3.55,1800)
 c=load('crash/02 Plastic Toy Car Crash _ Impact.mp3');t=load('thud/07 Light Thud 4.mp3')[int(.35*SR):];m=np.zeros(int(.7*SR));m[:len(c)]+=c/np.abs(c).max()*.8;q=min(len(m),len(t));m[:q]+=t[:q]/np.abs(t).max()*.6;save('crash.mp3',m,.9,br='64k')
 s=load('water/08 water splash.mp3')[int(5*0):int(1.6*SR)];save('splash.mp3',s*np.linspace(1,0,len(s))**.6,.85,br='64k')
+# 비: 물 튀는 녹음을 아주 잘게 겹친다 · 천둥: 녹음의 낮은 소리를 살린다
+r=[filt(flat(a,.08),'highpass',700),filt(flat(b,.08),'highpass',700)];x=grains(r,12,.16,6,(1.3,2.4))+.35*grains([filt(flat(a,.2),'highpass',250)],12,.5,4,(.6,.9));save('rain.mp3',x,.7,True,'72k')
+import glob as _g
+t=load(os.path.relpath(_g.glob(os.path.join(SRC,'thunder','01*'))[0],SRC));t=filt(t,'highpass',28);n=len(t);y=np.interp(np.arange(int(n/.8))*.8,np.arange(n),t);y=y*np.minimum(1,np.arange(len(y))/400)*np.minimum(1,(len(y)-np.arange(len(y)))/(SR*.8));save('thunder.mp3',np.tanh(y/np.abs(y).max()*2.2),.9,br='64k');print('천둥 길이',len(y)/SR)

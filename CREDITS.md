@@ -1,7 +1,7 @@
 # 그림 · 소리 출처
 
 ## 직접 만든 것 (Blender 5.3 스크립트, `tools/`)
-기체 10종, 게이트, 쉼터 · 천막 · 울타리 · 바람자루, 터널, 지형, 구름 하늘, 나무 그림자. 기체는 특정 제품이 아닌 종류별 일반형입니다.
+산짐승 8종 · 새 10종, 정자 · 산불 감시탑 · 나루, 넓은 산 지형, 기체 10종, 게이트, 쉼터 · 천막 · 울타리 · 바람자루, 터널, 지형, 구름 하늘, 나무 그림자. 기체는 특정 제품이 아닌 종류별 일반형입니다.
 
 ## Poly Haven (CC0 1.0, polyhaven.com)
 | 쓰임 | 자료 |
@@ -23,6 +23,8 @@
 | 새 3 | Bird Chirp | swiftoid | https://freesound.org/people/swiftoid/sounds/182507 |
 | 새 2 | Single Bird Chirp 2 | alegemaate | https://freesound.org/people/alegemaate/sounds/233254 |
 | 새 4 | Bird chirping | supercell10 | https://freesound.org/people/supercell10/sounds/266832 |
+| 천둥 | Thunder rumbling, underwater, outdoors | carroll27 | https://freesound.org/people/carroll27/sounds/151854 |
+| 비(물 튀는 소리를 아주 잘게 겹침) | Water splash, emptying a bucket 1 · 3 | wormer2 | 위와 같음 |
 | 새 5 · 6 | Happy Bird Chirp | se2001 | https://freesound.org/people/se2001/sounds/510314 |
 
 모터 소리와 안내음은 파일 없이 브라우저에서 만듭니다.
