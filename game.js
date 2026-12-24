@@ -112,7 +112,7 @@ function wList(sea){return sea==='winter'?['clear','cloudy','fog','snow','blizza
 function fixEnv(){var e=SAVE.env;if(!SEAS.some(function(a){return a[0]===e.sea;}))e.sea='summer';var L=wList(e.sea);if(L.indexOf(e.wea)<0)e.wea={rain:'snow',storm:'blizzard',snow:'rain',blizzard:'storm'}[e.wea]||'clear';if(!ATS.some(function(a){return a[0]===e.at;}))e.at='home';}
 function setEnv(now){fixEnv();var e=SAVE.env;if(e.wea!=='auto')wNow=e.wea;else if(now||wList(e.sea).indexOf(wNow)<0){wNow='clear';wT=50;}GX.env(e.sea,wNow,now);WILD.env(e.sea,wNow);}
 function calmEnv(){wNow='clear';GX.env('summer','clear',true);}
-function envStep(dt){if(SAVE.env.wea!=='auto')return;wT-=dt;if(wT>0)return;wT=60+Math.random()*60;var L=wList(SAVE.env.sea).filter(function(w){return w!=='auto'&&w!==wNow;});if(Math.random()<.35&&wNow!=='clear')L=['clear'];wNow=L[Math.random()*L.length|0];GX.env(SAVE.env.sea,wNow);WILD.env(SAVE.env.sea,wNow);toast(WSAY[wNow],2.2);}
+function envStep(dt){if(SAVE.env.wea!=='auto')return;wT-=dt;if(wT>0)return;wT=60+Math.random()*60;var L=wList(SAVE.env.sea).filter(function(w){return w!=='auto'&&w!==wNow;});if(Math.random()<.35&&wNow!=='clear')L=['clear'];wNow=L[Math.random()*L.length|0];GX.env(SAVE.env.sea,wNow);WILD.env(SAVE.env.sea,wNow);toast(WSAY[wNow],2.2);refreshBar();}
 function startSpot(){ // 고른 장소 근처에서 나무와 시설물이 없는 평평한 자리
   var P=GX.places,a=SAVE.env.at,c=a==='lake'?[GX.riverx(P.lake[1]+P.lake[2])+9,P.lake[1]+P.lake[2]+10]:P[a],v=new THREE.Vector3(),r,k;
   if(a==='home'||!c){HOME.set(0,.12,0);return 0;}
@@ -225,17 +225,19 @@ var stL=new Stick($('zL')),stR=new Stick($('zR'));
 function thrStick(){return S.rc===2?stL:stR;}
 
 var keys={},kbUsed=false,kbThr=-1,gpUsed=false;
+/* 한글 입력 상태에서도 글자 단축키가 먹도록 눌린 자리(code)를 우선한다 */
+function keyName(e){var c=e.code||'';return /^Key[A-Z]$/.test(c)?c.charAt(3).toLowerCase():(e.key||'').toLowerCase();}
 window.addEventListener('keydown',function(e){
   if(e.target&&e.target.tagName==='INPUT')return;
-  var k=e.key.toLowerCase();keys[k]=true;
+  var k=keyName(e);keys[k]=true;
   if(k==='escape'||k==='p'){if($('set').classList.contains('on'))closeSet();else if($('board').classList.contains('on'))veil('board',false);else if(S.phase==='play'||S.phase==='count')setPause(!paused);e.preventDefault();return;}
   if(k==='enter'&&S.phase==='result'&&!(e.target&&e.target.tagName==='BUTTON')){$('bAgain').click();return;}
   if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].indexOf(k)>=0){if(!kbUsed){kbUsed=true;document.body.classList.add('kb');}if(S.phase!=='menu')e.preventDefault();}
   if(S.phase!=='play'||paused)return;
   if(k==='r')restart();else if(k==='c')toggleCam();else if(k==='m'&&!isAuto()&&!(ST&&(ST.force||ST.tut)))nextMode();
 });
-window.addEventListener('keyup',function(e){keys[e.key.toLowerCase()]=false;});
-window.addEventListener('blur',function(){keys={};if(S.phase==='play'&&!paused&&!TEST)setPause(true);});
+window.addEventListener('keyup',function(e){keys[keyName(e)]=false;});
+window.addEventListener('blur',function(){keys={};if((S.phase==='play'||S.phase==='count')&&!paused&&!TEST)setPause(true);});
 
 var IN={thr:0,yaw:0,pitch:0,roll:0};
 function readInput(dt){
@@ -263,7 +265,7 @@ function show(id,on){$(id).style.display=on?'':'none';}
 function veil(id,on){$(id).classList.toggle('on',on);}
 function lab(id,t,al){$(id).querySelector('span').textContent=t;$(id).setAttribute('aria-label',al||t);}
 function refreshBar(){
-  lab('bCam',S.fpv?'1인칭':'추적','시점 '+(S.fpv?'1인칭':'추적'));lab('bMode',MODE_NAME[S.mode],'비행 모드 '+MODE_NAME[S.mode]);lab('bWind',S.wind?'바람 켬':'바람 끔');
+  lab('bCam',S.fpv?'1인칭':'추적','시점 '+(S.fpv?'1인칭':'추적'));lab('bMode',MODE_NAME[S.mode],'비행 모드 '+MODE_NAME[S.mode]);lab('bWind',GX.envWind()>0?'강풍':S.wind?'바람 켬':'바람 끔');
   show('bWind',S.game==='practice'&&!ST);show('bMode',!isAuto()&&!(ST&&(ST.force||ST.tut)));show('bCam',!(ST&&ST.fpv));
   var a='스로틀 / 회전',b='앞뒤 / 좌우';if(S.rc===1){a='앞뒤 / 회전';b='스로틀 / 좌우';}
   if(isAuto())a=b='상하 / 좌우';
@@ -316,8 +318,12 @@ function resetLesson(){
   if(pr&&les.tut)say(TSTEPS[0].t());
   refreshBar();
 }
+/* 단계에서 모드·시점을 고정하기 전 값을 기억했다가 돌려놓는다 */
+var pref=null;
+function keepPref(){if(!pref)pref={mode:S.mode,fpv:S.fpv};}
+function backPref(){if(pref){S.mode=pref.mode;S.fpv=pref.fpv;pref=null;}}
 function startStage(n){
-  ST=STAGES[n-1];if(ST.force)S.mode=ST.force;if(ST.fpv)S.fpv=true;
+  backPref();ST=STAGES[n-1];if(ST.force||ST.fpv)keepPref();if(ST.force)S.mode=ST.force;if(ST.fpv)S.fpv=true;
   startGame(ST.course?'race':'practice');
   say(n+'단계. '+ST.name+'. '+ST.desc);
 }
@@ -346,18 +352,18 @@ function restart(){
   else{resetTunnel();placeDrone(0,TH/2,0,0,false);}
   S.phase='count';S.count=3;
 }
-function showMenu(){S.phase='menu';ST=null;setPause(false);veil('res',false);GX.setTunnel(false);shadow.visible=true;ghost.visible=false;gateGroup.visible=false;$('toast').style.display='none';toastT=0;
+function showMenu(){S.phase='menu';ST=null;backPref();setPause(false);veil('res',false);GX.setTunnel(false);shadow.visible=true;ghost.visible=false;gateGroup.visible=false;$('toast').style.display='none';toastT=0;
   WILD.show(false);if(fence)fence.show(false);document.body.classList.remove('free');placeDrone(0,.12,0,0,true);mark.visible=mark2.visible=landPad.visible=false;grp=-1;document.body.classList.add('menu');refreshMenu();show('ov',true);}
 function setPause(on){paused=on;veil('pause',on);if(on){$('pzInfo').textContent=(ST&&ST.n?ST.n+'단계 · '+ST.name:ST?ST.name:S.game==='race'?'레이싱 '+R.label:S.game==='tunnel'?'터널 '+(T.auto?'자동 전진':'완전 수동'):'자유 비행')+' · '+D.name;$('bGo').focus();}last=performance.now();}
-function goFull(){var e=document.documentElement;if(!TOUCH||document.fullscreenElement||!e.requestFullscreen)return;try{e.requestFullscreen().then(function(){try{screen.orientation.lock('landscape').catch(function(){});}catch(_){}} ,function(){});}catch(_){}}
-/* 가로 모드 = 전체화면. 브라우저는 손가락 터치 없이는 전체화면을 허용하지 않아서, 가로이면서 전체화면이 아니면 덮개를 띄워 한 번 누르게 한다 */
+function goFull(){var e=document.documentElement;if(!TOUCH||document.fullscreenElement||!e.requestFullscreen)return;try{e.requestFullscreen().then(function(){},function(){});}catch(_){}}
+/* 폰에서는 가로·세로 모두 전체화면. 브라우저는 손가락 터치 없이는 전체화면을 허용하지 않아서, 전체화면이 아니면 덮개를 띄워 한 번 누르게 한다 */
 var fsBlocked=false,STANDALONE=matchMedia('(display-mode:fullscreen),(display-mode:standalone)').matches||navigator.standalone===true;
-function fsGate(){var need=TOUCH&&!TEST&&!fsBlocked&&!STANDALONE&&!!document.documentElement.requestFullscreen&&!document.fullscreenElement&&innerWidth>innerHeight;
+function fsGate(){var need=TOUCH&&!TEST&&!fsBlocked&&!STANDALONE&&!!document.documentElement.requestFullscreen&&!document.fullscreenElement;
   var a=document.activeElement;if(a&&a.tagName==='INPUT')return;
-  if(need&&S.phase==='play'&&!paused)setPause(true);
+  if(need&&(S.phase==='play'||S.phase==='count')&&!paused)setPause(true);
   $('fsgate').style.display=need?'flex':'none';}
 $('fsgate').onclick=function(){var e=document.documentElement;function fail(){fsBlocked=true;fsGate();}
-  try{e.requestFullscreen({navigationUI:'hide'}).then(function(){try{screen.orientation.lock('landscape').catch(function(){});}catch(_){}fsGate();},fail);}catch(_){fail();}};
+  try{e.requestFullscreen({navigationUI:'hide'}).then(fsGate,fail);}catch(_){fail();}};
 ['fullscreenchange','resize','orientationchange'].forEach(function(n){addEventListener(n,function(){setTimeout(fsGate,150);});});
 setTimeout(fsGate,0);
 var resNext=0;
@@ -381,7 +387,7 @@ $('bFull').onclick=function(){if(document.fullscreenElement)document.exitFullscr
 if(!document.documentElement.requestFullscreen)show('bFull',false);
 document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('button')){SND.init();SND.click();}});
 $('bAgain').onclick=function(){if(resNext){var n=resNext;resNext=0;startStage(n);}else restart();};
-$('bTut').onclick=function(){ST=TUT;S.mode='alt';S.fpv=false;startGame('practice');};
+$('bTut').onclick=function(){backPref();keepPref();ST=TUT;S.mode='alt';S.fpv=false;startGame('practice');};
 $('bMode').onclick=nextMode;$('bCam').onclick=toggleCam;
 $('bWind').onclick=function(){S.wind=!S.wind;refreshBar();};
 $('bReset').onclick=restart;
@@ -777,7 +783,7 @@ function loop(now){
 /* ---------- 불러오기와 시작 ---------- */
 var KB=[];[['zL',['w','s','a','d']],['zR',['arrowup','arrowdown','arrowleft','arrowright']]].forEach(function(z){['u','d','l','r'].forEach(function(c,i){KB.push([$(z[0]).querySelector('kbd.'+c),z[1][i]]);});});
 if(!TOUCH)document.body.classList.add('kb');
-var VER='?v=20261223e';
+var VER='?v=20261224d';
 function script(u){u+=VER;return new Promise(function(ok,no){var e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=function(){no(new Error(u));};document.body.appendChild(e);});}
 function prog(p,t){$('ldB').style.width=p+'%';if(t)$('ldT').textContent=t;}
 var fontOk=document.fonts&&document.fonts.load?document.fonts.load('800 20px DS').catch(function(){}):Promise.resolve();

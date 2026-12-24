@@ -1,5 +1,5 @@
 /* 색: 잉크(짙은 청록) · 종이 · 바람자루 주황 · 풀 초록. 글꼴: SUIT 하나로 굵기만 달리 쓴다 */
-@font-face{font-family:DS;src:url(assets/font.woff2?v=20261223d) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:DS;src:url(assets/font.woff2?v=20261224d) format("woff2");font-weight:100 900;font-display:swap}
 :root{--ink:#17303b;--ink2:#4a626c;--paper:#f6f9f7;--card:#fff;--line:#cfdadb;--sock:#f25c05;--sockd:#c94700;--grass:#23784a;--glass:rgba(16,34,42,.62);
   --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
