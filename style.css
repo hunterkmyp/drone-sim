@@ -1,5 +1,5 @@
 /* 색: 잉크(짙은 청록) · 종이 · 바람자루 주황 · 풀 초록. 글꼴: SUIT 하나로 굵기만 달리 쓴다 */
-@font-face{font-family:DS;src:url(assets/font.woff2?v=20261224d) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:DS;src:url(assets/font.woff2?v=20261225b) format("woff2");font-weight:100 900;font-display:swap}
 :root{--ink:#17303b;--ink2:#4a626c;--paper:#f6f9f7;--card:#fff;--line:#cfdadb;--sock:#f25c05;--sockd:#c94700;--grass:#23784a;--glass:rgba(16,34,42,.62);
   --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -116,3 +116,49 @@ input[type=range]{width:100%;height:32px;margin:0;touch-action:pan-x;accent-colo
 
 #fsgate{display:none;position:fixed;inset:0;z-index:1000;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(23,48,59,.82);color:#fff;font-family:DS,sans-serif;text-align:center;cursor:pointer}
 #fsgate b{font-size:28px}#fsgate span{font-size:15px;opacity:.85}
+
+/* 폰 공통: 위쪽 비행 단추는 그림 아래에 이름을 붙인다 */
+@media (max-width:600px) and (max-aspect-ratio:1/1),(max-height:480px){
+  #fly #barR button{flex-direction:column;gap:2px;min-width:54px;min-height:52px;padding:4px 6px}
+  #fly #barR button span{display:block;font-size:11px;line-height:1.1;font-weight:700;white-space:nowrap}
+  #fly #barL button{min-width:52px;min-height:52px}
+}
+/* 폰 세로: 목록을 넓게, 조종 막대를 크게 */
+@media (max-width:600px) and (max-aspect-ratio:1/1){
+  #ov{grid-template:"h" auto "." 1fr "a" auto "p" minmax(0,61%)/1fr;gap:8px 0}
+  #hang{padding:8px 10px}.pick button{width:44px;height:44px}.pick strong{font-size:18px}#dDesc,#dStat{display:none}
+  .grid button{min-height:52px}.seg button{min-height:46px}
+  #barR{gap:5px}#status{top:calc(72px + var(--st))}
+  .base,.lab{width:146px}.base{height:146px}.lab{bottom:calc(176px + var(--sb))}
+  #zL .base,#zL .lab{left:calc(18px + var(--sl))}#zR .base,#zR .lab{right:calc(18px + var(--sr))}
+  .knob{width:62px;height:62px;margin:-31px 0 0 -31px}
+}
+/* 폰 가로: 낮은 화면에 맞춰 옆으로 나눈다 */
+@media (max-height:480px) and (min-aspect-ratio:1/1){
+  #ov{grid-template-columns:minmax(380px,58%) 1fr}
+  #dDesc,#dStat{display:none}
+  [data-pane=train].on{flex-direction:row!important;flex-wrap:wrap;align-content:flex-start}
+  #panel [data-pane=train]>#bNext{flex:1 1 55%}#panel [data-pane=train]>#bTut{flex:1 1 38%;line-height:1.25}#bTut small{display:block;font-size:12px}
+  #panel [data-pane=train]>.seg,#panel [data-pane=train]>.grid{flex:1 0 100%}
+  .grid{grid-template-columns:repeat(3,1fr)}.grid button{gap:7px;padding:5px 8px;font-size:15px}
+  .list{display:grid;grid-template-columns:1fr 1fr}.list button{min-height:64px;gap:10px;padding:8px 10px}.list svg{width:48px;height:40px}
+  #panel section>p{font-size:14px;line-height:1.4}
+  #courses{grid-template-columns:1fr;gap:6px}#courses button{min-height:52px;padding:5px 10px}#courses small br{display:none}
+  #pause .sheet{display:grid;grid-template-columns:1fr 1fr;max-width:520px;gap:8px}#pause h2,#pause p,#pause #bGo{grid-column:1/-1}
+  #set .sheet,#board .sheet{max-width:720px;padding:10px 16px 12px;gap:8px}
+  #setRows{display:grid;grid-template-columns:1fr 1fr;column-gap:22px;align-content:start;min-height:0}
+  #setRows>.keys,#setRows>.srow:has(input[type=text]){grid-column:1/-1}
+  .seg button{min-height:38px}
+}
+/* 작은 폰 세로: 막대와 계기판을 줄여 비행 화면을 넓게 */
+@media (max-width:600px) and (max-aspect-ratio:1/1) and (max-height:700px){
+  .base,.lab{width:128px}.base{height:128px;bottom:calc(16px + var(--sb))}.lab{bottom:calc(147px + var(--sb))}
+  #hud{bottom:calc(174px + var(--sb))}#hud b{font-size:24px}#hud .thr i{margin:8px 0}
+}
+/* 세로: 상태판이 길어져도 방향 화살표와 겹치지 않게 */
+@media (max-aspect-ratio:1/1){#arrow{top:calc(228px + var(--st))}}
+/* 아주 좁은 가로 폰(600px 이하): 설정 단추가 밀려나고 상태판이 단추와 겹치던 것 */
+@media (max-width:600px) and (max-height:480px) and (min-aspect-ratio:1/1){
+  #ov{grid-template-columns:minmax(0,60%) minmax(0,1fr)}.grid{grid-template-columns:1fr 1fr}
+  #status{max-width:32vw;padding:5px 8px}#barR{gap:5px}#fly #barR button{min-width:48px;padding:4px}
+}

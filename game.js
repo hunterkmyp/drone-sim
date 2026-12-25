@@ -783,7 +783,7 @@ function loop(now){
 /* ---------- 불러오기와 시작 ---------- */
 var KB=[];[['zL',['w','s','a','d']],['zR',['arrowup','arrowdown','arrowleft','arrowright']]].forEach(function(z){['u','d','l','r'].forEach(function(c,i){KB.push([$(z[0]).querySelector('kbd.'+c),z[1][i]]);});});
 if(!TOUCH)document.body.classList.add('kb');
-var VER='?v=20261224d';
+var VER='?v=20261225b';
 function script(u){u+=VER;return new Promise(function(ok,no){var e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=function(){no(new Error(u));};document.body.appendChild(e);});}
 function prog(p,t){$('ldB').style.width=p+'%';if(t)$('ldT').textContent=t;}
 var fontOk=document.fonts&&document.fonts.load?document.fonts.load('800 20px DS').catch(function(){}):Promise.resolve();
